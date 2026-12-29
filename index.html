@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Beißindex – Weserverlauf &amp; Kiesteich (v17)</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      --bg: #0b1924;
+      --card: #12293a;
+      --card-2: #0d202e;
+      --card-3: #091823;
+      --border: #1e425c;
+      --border-2: #2b5878;
+      --text: #e6f2f7;
+      --muted: #9ec5dc;
+      --accent: #5cc8ff;
+      --accent-2: #8ad8ff;
+      --good: #4ade80;
+      --mid: #fbbf24;
+      --calm: #60a5fa;
+      --bad: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 14px;
+      padding-bottom: max(24px, env(safe-area-inset-bottom));
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; }
+    h1 { text-align: center; color: var(--accent); margin: 0 0 8px; font-size: 1.45rem; }
+    .sub {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .pegel-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border-2);
+      border-radius: 12px;
+      padding: 10px 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+    .pegel-val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .pegel-pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .pill-good { background: rgba(74, 222, 128, 0.16); color: var(--good); border: 1px solid rgba(74, 222, 128, 0.4); }
+    .pill-mid { background: rgba(251, 191, 36, 0.16); color: var(--mid); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .pill-bad { background: rgba(248, 113, 113, 0.16); color: var(--bad); border: 1px solid rgba(248, 113, 113, 0.4); }
+    .pill-calm { background: rgba(96, 165, 250, 0.16); color: var(--calm); border: 1px solid rgba(96, 165, 250, 0.4); }
+    .pegel-meta { font-size: 0.85rem; color: var(--muted); }
+    .pegel-link { color: var(--accent); text-decoration: none; font-size: 0.83rem; font-weight: 600; }
+    .pegel-link:hover { text-decoration: underline; }
+    .days-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    @media (max-width: 820px) { .days-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .day-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .day-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .day-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(92, 200, 255, 0.4); background: #142f42; }
+    .day-card.best { border-color: var(--good); }
+    .day-card .d-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .day-card .d-name { font-weight: 700; font-size: 0.92rem; color: var(--accent-2); }
+    .day-card .d-tag { font-size: 0.7rem; padding: 2px 6px; border-radius: 999px; background: rgba(74, 222, 128, 0.16); color: var(--good); font-weight: 700; }
+    .day-card .d-score { font-size: 1.2rem; font-weight: 800; margin: 4px 0; }
+    .day-card .d-meta { font-size: 0.78rem; color: var(--muted); line-height: 1.35; }
+    .day-detail {
+      margin-top: 10px;
+      background: var(--card-3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+    /* Inline Lure Icon Badges */
+    .lure-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      vertical-align: middle;
+    }
+    .lure-ico {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 28px;
+      border-radius: 6px;
+      background: #0c2233;
+      border: 1.5px solid #2b5878;
+      flex-shrink: 0;
+      vertical-align: middle;
+      overflow: hidden;
+      position: relative;
+    }
+    .lure-ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .lure-ico svg { width: 34px; height: 20px; display: block; }
+    button {
+      background: #173a52;
+      color: var(--text);
+      border: 1px solid #356d94;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    button:hover { background: #204d6d; }
+    button.active { background: #25638e; border-color: var(--accent); font-weight: 600; }
+    h2 { margin: 0 0 10px; color: var(--accent-2); border-bottom: 1px solid var(--border); padding-bottom: 8px; font-size: 1.1rem; }
+    h3 { margin: 0 0 6px; color: #a5e2ff; font-size: 0.96rem; }
+    hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+    .card {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      margin-bottom: 16px;
+    }
+    .head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .head h2 { border: none; padding: 0; margin: 0; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    #karte {
+      height: 360px;
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border-2);
+      background: #0a1822;
+      position: relative;
+      overflow: hidden;
+    }
+    .svg-fallback { width: 100%; height: 100%; display: block; }
+    .badge {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      z-index: 999;
+      background: rgba(11, 25, 36, 0.92);
+      border: 1px solid var(--border-2);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      color: #d6ecf8;
+      max-width: calc(100% - 16px);
+    }
+    .legende, .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 0.86rem; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .links a {
+      color: var(--accent);
+      text-decoration: none;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      padding: 5px 9px;
+      border-radius: 6px;
+    }
+    .links a:hover { border-color: var(--accent); }
+    .tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 560px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--accent-2); background: var(--card-2); }
+    tr:last-child td { border-bottom: none; }
+    .bar-wrap { display: flex; align-items: center; gap: 8px; min-width: 104px; }
+    .bar { flex: 1; height: 8px; background: #08131c; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .bar > i { display: block; height: 100%; border-radius: 999px; }
+    .tages-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+    @media (max-width: 820px) { .tages-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .tages-slot {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      position: relative;
+    }
+    .tages-slot.best { border-color: var(--good); box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.35); }
+    .tages-slot .top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .tages-slot .name { font-weight: 700; font-size: 0.92rem; color: var(--accent-2); }
+    .tages-slot .tag { font-size: 0.72rem; padding: 2px 6px; border-radius: 999px; background: rgba(74, 222, 128, 0.16); color: var(--good); font-weight: 700; }
+    .tages-slot .score { font-size: 1.15rem; font-weight: 800; margin-bottom: 6px; }
+    .tages-slot .w { font-size: 0.79rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+    .mini-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+    @media (max-width: 640px) { .mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .mini-slot { background: var(--card-3); border: 1px solid #163246; border-radius: 7px; padding: 6px 8px; font-size: 0.78rem; }
+    .mini-slot.best { border-color: var(--good); }
+    .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+    @media (max-width: 920px) { .cols { grid-template-columns: 1fr; } }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .box { background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+    .gruppe { background: var(--card-3); border: 1px solid #163246; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+    .recht { background: #102536; border-left: 3px solid var(--accent); border-radius: 6px; padding: 9px 12px; margin-top: 10px; font-size: 0.86rem; color: #c8e4f5; }
+    .gruppe p, .box p { margin: 4px 0; line-height: 1.45; font-size: 0.9rem; }
+    .meta { color: var(--muted); font-size: 0.86rem; }
+    .aktiv { color: var(--good); font-weight: 700; }
+    .mittel { color: var(--mid); font-weight: 700; }
+    .ruhig { color: var(--calm); font-weight: 700; }
+    .fehler { color: var(--bad); font-weight: 700; }
+    tr.spot-row { cursor: pointer; transition: background 0.15s ease; }
+    tr.spot-row:hover { background: rgba(92, 200, 255, 0.12); }
+    .box.clickable { cursor: pointer; transition: border-color 0.15s ease; }
+    .box.clickable:hover { border-color: var(--accent); }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 13, 20, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 2000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-panel {
+      width: 100%;
+      max-width: 780px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--border-2);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .modal-close {
+      background: #173a52;
+      color: var(--text);
+      border: 1px solid var(--border-2);
+      border-radius: 8px;
+      padding: 6px 11px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Beißindex (0–10) – Beginn bis Eisenbahnbrücke &amp; Kiesteich</h1>
+    <div class="sub">
+      <span id="status">Wetterstatus: Richtwerte aktiv</span>
+      <button id="btn-wetter" type="button">Wetter &amp; Pegel neu laden</button>
+    </div>
+
+    <div class="pegel-bar" id="pegel-bar">
+      <span style="color:var(--accent-2);font-weight:700;">Pegel Bodenwerder (Weser):</span>
+      <span class="pegel-val" id="pegel-top-val">227 cm</span>
+      <span class="pegel-pill pill-mid" id="pegel-top-status">Über Norm</span>
+      <span class="pegel-meta" id="pegel-top-meta">Norm (MW): 196 cm · Richtwert (lädt live…)</span>
+      <a class="pegel-link" href="https://www.pegelonline.wsv.de/gast/stammdaten?station=BODENWERDER" target="_blank" rel="noopener">pegelonline.wsv.de →</a>
+    </div>
+
+    <section class="card" id="vorschau-card">
+      <div class="head">
+        <h2>Beißindex – nächste 5 Tage (anklickbar)</h2>
+        <span class="meta">Basierend auf Wetterprognose (Open-Meteo) &amp; aktuellem Pegel</span>
+      </div>
+      <div class="days-grid" id="days-grid"></div>
+      <div class="day-detail" id="day-detail">Klicke auf einen Tag, um die Einschätzung für Weser, Hafen, Spundwand und Kiesteich zu sehen.</div>
+    </section>
+
+    <section class="card">
+      <div class="head">
+        <h2>Karte &amp; Luftbild (Beginn → Eisenbahnbrücke)</h2>
+        <div class="controls">
+          <button id="m-hyb" class="active" type="button">Hybrid</button>
+          <button id="m-map" type="button">Karte</button>
+          <button id="m-sat" type="button">Satellit</button>
+          <button id="btn-karte" type="button">Karte neu laden</button>
+        </div>
+      </div>
+      <div id="karte"></div>
+      <div class="legende">
+        <span><i class="dot" style="background:#fbbf24"></i>Beginn (Streckenstart)</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Spundwand</span>
+        <span><i class="dot" style="background:#4ade80"></i>Hafen (Einfahrt &amp; Becken)</span>
+        <span><i class="dot" style="background:#f97316"></i>Eisenbahnbrücke (Streckenende)</span>
+        <span><i class="dot" style="background:#60a5fa"></i>Kiesteich</span>
+      </div>
+      <div class="links">
+        <a id="ext-gmaps-hyb" href="https://www.google.com/maps/@51.986,9.488,14z/data=!3m1!1e3" target="_blank" rel="noopener">Google Maps: Hybrid / Satellit</a>
+        <a id="ext-gmaps-map" href="https://www.google.com/maps/@51.986,9.488,14z" target="_blank" rel="noopener">Google Maps: Karte</a>
+        <a id="ext-osm" href="https://www.openstreetmap.org/?mlat=51.986874&amp;mlon=9.446184#map=14/51.986874/9.488000" target="_blank" rel="noopener">OpenStreetMap: Strecke</a>
+        <a href="https://www.openstreetmap.org/?mlat=51.983112&amp;mlon=9.520924#map=16/51.983112/9.520924" target="_blank" rel="noopener">OSM: Hafeneinfahrt</a>
+        <a href="https://www.openstreetmap.org/?mlat=51.991918&amp;mlon=9.492082#map=15/51.991918/9.492082" target="_blank" rel="noopener">OSM: Kiesteich</a>
+        <a href="https://www.google.com/maps?q=51.981741,9.520137" target="_blank" rel="noopener">Maps: Eisenbahnbrücke</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Vergleichstabelle (0 = geringste, 10 = höchste Chance)</h2>
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>Bereich</th>
+              <th>Beißindex</th>
+              <th>Schwerpunkt</th>
+              <th>Köder (Größe &amp; Farbe)</th>
+              <th>Führung &amp; Tempo</th>
+            </tr>
+          </thead>
+          <tbody id="tabelle-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="cols">
+      <div class="stack" id="spalte-weser"></div>
+      <div class="stack" id="spalte-kiesteich"></div>
+    </section>
+
+    <section class="card" id="regelwerk">
+      <div class="head">
+        <h2>Regelwerk &amp; Hinweise (Bezirk 8 Weser &amp; Vereinsteich)</h2>
+        <span class="meta" id="regel-status-heute">Stand: Gewässerordnung Bezirk 8 Weser (ab 01.01.2019)</span>
+      </div>
+      <div class="gruppe">
+        <h3>Raubfisch- &amp; Kunstköder-Regel (§ 12)</h3>
+        <p><strong>01.02. – 30.04.:</strong> Raubfischangeln nur mit Kunstködern (Blinker, Spinner, Wobbler, Gummifisch u. dgl.) bis <strong>max. 6 cm Gesamtlänge</strong> (ohne Haken und Wirbel). Das Angeln mit Köderfisch ist in dieser Zeit untersagt.</p>
+        <p><strong>Köderfisch-Verbot (§ 13 Abs. 2):</strong> Arten aus § 10 &amp; § 11 dürfen nicht als Köderfisch verwendet werden (Ausnahme: Brasse, Güster, Rotauge, Rotfeder).</p>
+      </div>
+      <div class="gruppe">
+        <h3>Gerät, Verbote &amp; Pflichten (§ 1, § 7, § 8, § 9)</h3>
+        <p><strong>Papiere (§ 1):</strong> Gültiger Vereins-Erlaubnisschein, Fischereischein/Personalausweis, Gewässerordnung.</p>
+        <p><strong>Gerät (§ 7):</strong> Max. 2 Handangeln, je 1 Haken; Raubfisch mit Stahl- oder mehrfädigem Vorfach; Friedfisch nur Einzelhaken. Abstand max. 10 m, nicht unbeaufsichtigt lassen.</p>
+        <p><strong>Verbote (§ 9):</strong> Kein Verkauf/Tausch von Fang, keine lebenden Frösche/Warmblüter, keine Aal-/Grundschnüre/Reusen/Netze/Elektrofang, keine Farbstoffe in Futter/Naturködern, kein eigenmächtiger Besatz.</p>
+      </div>
+      <div class="cols" style="margin-top:10px;margin-bottom:0;">
+        <div class="gruppe" style="margin-top:0;">
+          <h3>Weser, Hafen &amp; Spundwand (§ 10, § 14, § 15)</h3>
+          <p><strong>Fangbeschränkung (§ 15):</strong> Max. 3 Edelfische/Tag (Äsche, Forelle, Saibling, Lachs, Hecht, Zander, Karpfen, Schleie); Laichschonreviere sind tabu.</p>
+          <p><strong>Besatz-Arten (§ 10):</strong> Lachs, Meerforelle, Nase, Rapfen, Stör nur fangbar, wo als Besatz eingebracht; Fangverbot u. a. für Bachschmerle, Bitterling, Elritze, Groppe, Steinbeißer.</p>
+          <p><strong>Jugend (§ 14):</strong> Bis 14 J. nur Friedfisch mit 1 Rute in Begleitung Erwachsener; ab 14 J. nach Sportfischerprüfung allein.</p>
+        </div>
+        <div class="gruppe" style="margin-top:0;">
+          <h3>Vereinsteich / Kiesteich</h3>
+          <p><strong>Maße &amp; Schonzeiten:</strong> Gleiche Schonmaße und Schonzeiten wie in der Bezirksgewässerordnung Weser.</p>
+          <p><strong>Hinweis:</strong> Fangmeldung bis 31.12. an den Vorstand (Fehlanzeige erforderlich); Ufer/Gewässer sauber hinterlassen.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Schonzeiten &amp; Mindestmaße (Vereinsliste 2026 – Weser &amp; Kiesteich)</h2>
+      <p class="meta">Übernommen aus dem Fangergebnis-Vordruck 2026. <strong>Hinweis:</strong> Auf dem Erlaubnisschein-Text 2026 stehen keine Kunstköder-/Wintergrößenbeschränkungen.</p>
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>Art</th>
+              <th>Schonzeit (Binnen)</th>
+              <th>Mindestmaß</th>
+              <th>Status heute</th>
+            </tr>
+          </thead>
+          <tbody id="schonzeit-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Gesamtübersicht Fischarten (Strecke &amp; Kiesteich / Wiesenteich)</h2>
+      <div class="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>Gruppe</th>
+              <th>Typische Fischarten</th>
+              <th>Eher wo anzutreffen</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Friedfische</strong></td>
+              <td>Karpfen, Schleie, Rotauge, Rotfeder, Brasse (Blei), Güster, Döbel (Aitel), Hasel, Aland, Ukelei, Gründling, Barbe, Nase</td>
+              <td>Kiesteich / Wiesenteich (ruhig, Kraut-/Schilfkanten), Rückströmer &amp; Hafenbecken</td>
+            </tr>
+            <tr>
+              <td><strong>Raubfische</strong></td>
+              <td>Hecht, Zander, Flussbarsch, Waller (Wels), Aal, Quappe (Rutte), Rapfen</td>
+              <td>Hafeneinfahrt, Spundwand, Strömungskanten, Brückenpfeiler &amp; tiefe Teichkanten</td>
+            </tr>
+            <tr>
+              <td><strong>Salmoniden &amp; Sonstige</strong></td>
+              <td>Bachforelle, Regenbogenforelle, Äsche (je nach Strecke), Kaulbarsch, Stichling</td>
+              <td>Sauerstoffreiche Zuläufe, Steinpackungen &amp; ggf. Besatzgewässer (Regeln prüfen)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="spot-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div>
+          <h2 id="modal-title" style="border:none;padding:0;margin:0;">Standort</h2>
+          <p class="meta" id="modal-subtitle" style="margin:4px 0 0;"></p>
+        </div>
+        <button type="button" class="modal-close" id="modal-close" aria-label="Schließen">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const PEGEL = { aktuell: 227, mittel: 196, mnw: 130, mhw: 360, ms1: 440, live: false, zeit: '' };
+    const KOORD = {
+      beginn: [51.986874, 9.446184],
+      spundwand: [51.989478, 9.473641],
+      kiesteich: [51.991918, 9.492082],
+      hafenStart: [51.983112, 9.520924],
+      hafenEnde: [51.9822429, 9.522904],
+      brueckeEnde: [51.981741, 9.520137]
+    };
+
+    // Kleine SVG-Ködersymbole mit Index-Farbgebung (Grün >= 7, Gelb >= 4.5, Rot < 4.5)
+    function indexPalette(score) {
+      if (score >= 7) {
+        return { main: '#4ade80', stroke: '#15803d', bg: 'rgba(74, 222, 128, 0.14)', border: 'rgba(74, 222, 128, 0.48)' };
+      }
+      if (score >= 4.5) {
+        return { main: '#fbbf24', stroke: '#b45309', bg: 'rgba(251, 191, 36, 0.14)', border: 'rgba(251, 191, 36, 0.48)' };
+      }
+      return { main: '#f87171', stroke: '#b91c1c', bg: 'rgba(248, 113, 113, 0.14)', border: 'rgba(248, 113, 113, 0.48)' };
+    }
+
+    function buildLureSvg(type, pal) {
+      const m = pal.main, s = pal.stroke;
+      switch (type) {
+        case 'sbirolino':
+          return `<svg viewBox="0 0 36 20" fill="none"><line x1="2" y1="10" x2="34" y2="10" stroke="#cbd5e1" stroke-width="1.1"/><ellipse cx="11" cy="10" rx="5.5" ry="3.2" fill="#e2e8f0" stroke="${m}" stroke-width="1.2"/><path d="M22 10c2-3 4 3 6 0s3-2 4 0" stroke="${m}" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+        case 'dropshot':
+          return `<svg viewBox="0 0 36 20" fill="none"><line x1="18" y1="2" x2="18" y2="16" stroke="#cbd5e1" stroke-width="1.2"/><circle cx="18" cy="17" r="2.2" fill="#e2e8f0"/><path d="M18 9c4-3 8-2 11 0-3 2-7 3-11 0z" fill="${m}" stroke="${s}" stroke-width="0.9"/></svg>`;
+        case 'wobbler':
+          return `<svg viewBox="0 0 36 20" fill="none"><path d="M8 10c3-4 11-5 18-1 2 1 3 1 4 1-1 0-2 0-4 1-7 4-15 3-18-1z" fill="${m}" stroke="${s}" stroke-width="1.1"/><path d="M4 13l4-2" stroke="#e2e8f0" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="8.8" r="1.2" fill="#08131c"/><path d="M16 14v2m8-2v2" stroke="#cbd5e1" stroke-width="1.1"/></svg>`;
+        case 'spinner':
+          return `<svg viewBox="0 0 36 20" fill="none"><line x1="3" y1="10" x2="31" y2="10" stroke="#cbd5e1" stroke-width="1.2"/><ellipse cx="16" cy="6.5" rx="6" ry="2.6" transform="rotate(-18 16 6.5)" fill="${m}" stroke="${s}" stroke-width="1"/><circle cx="25" cy="10" r="2.2" fill="#f8fafc" stroke="${s}" stroke-width="0.8"/><path d="M30 8l3 2-3 2" stroke="#cbd5e1" stroke-width="1.1"/></svg>`;
+        case 'blinker':
+          return `<svg viewBox="0 0 36 20" fill="none"><path d="M6 10c5-6 16-6 22 0-6 6-17 6-22 0z" fill="${m}" stroke="${s}" stroke-width="1.1"/><path d="M10 10h14" stroke="#08131c" stroke-opacity="0.45" stroke-width="0.9" stroke-dasharray="2 2"/><path d="M28 10l4-2m-4 2l4 2" stroke="#cbd5e1" stroke-width="1.1"/></svg>`;
+        case 'spoon':
+          return `<svg viewBox="0 0 36 20" fill="none"><ellipse cx="16" cy="10" rx="8" ry="4.5" fill="${m}" stroke="${s}" stroke-width="1.1"/><circle cx="12" cy="9" r="1" fill="#08131c"/><path d="M24 10h5l2-2m-2 2l2 2" stroke="#cbd5e1" stroke-width="1.1"/></svg>`;
+        case 'wurm':
+          return `<svg viewBox="0 0 36 20" fill="none"><path d="M6 12c3-6 7 6 11 0s7 6 11 0" stroke="${m}" stroke-width="3" stroke-linecap="round"/></svg>`;
+        case 'made':
+          return `<svg viewBox="0 0 36 20" fill="none"><ellipse cx="13" cy="10" rx="5.5" ry="2.6" transform="rotate(-12 13 10)" fill="${m}" stroke="${s}" stroke-width="0.9"/><ellipse cx="22" cy="11" rx="5.5" ry="2.6" transform="rotate(14 22 11)" fill="${m}" stroke="${s}" stroke-width="0.9"/></svg>`;
+        case 'mais':
+          return `<svg viewBox="0 0 36 20" fill="none"><circle cx="13" cy="11" r="3.5" fill="${m}" stroke="${s}" stroke-width="1"/><circle cx="21" cy="9" r="3.5" fill="${m}" stroke="${s}" stroke-width="1"/></svg>`;
+        case 'korb':
+          return `<svg viewBox="0 0 36 20" fill="none"><rect x="10" y="6" width="16" height="8" rx="2" fill="${m}" fill-opacity="0.35" stroke="${m}" stroke-width="1.2"/><path d="M14 6v8M18 6v8M22 6v8" stroke="${m}" stroke-width="0.9"/><path d="M4 10h6m16 0h6" stroke="#cbd5e1" stroke-width="1.1"/></svg>`;
+        default:
+          return `<svg viewBox="0 0 36 20" fill="none"><path d="M5 10c4-5 11-5 17-2l6-4-2 6 2 6-6-4c-6 3-13 3-17-2z" fill="${m}" stroke="${s}" stroke-width="1.1"/><circle cx="10" cy="8.5" r="1.3" fill="#08131c"/><path d="M26 10h6" stroke="#cbd5e1" stroke-width="1.2"/></svg>`;
+      }
+    }
+
+    function erkenneKoederTyp(text) {
+      const t = (text || '').toLowerCase();
+      if (t.includes('sbirolino') || t.includes('spirolino')) return 'sbirolino';
+      if (t.includes('drop-shot') || t.includes('dropshot')) return 'dropshot';
+      if (t.includes('gummifisch')) return 'gummifisch';
+      if (t.includes('wobbler')) return 'wobbler';
+      if (t.includes('spinner')) return 'spinner';
+      if (t.includes('blinker')) return 'blinker';
+      if (t.includes('spoon')) return 'spoon';
+      if (t.includes('wurm') || t.includes('rotwurm')) return 'wurm';
+      if (t.includes('made') || t.includes('pinkie')) return 'made';
+      if (t.includes('mais') || t.includes('boilie') || t.includes('pellet')) return 'mais';
+      if (t.includes('korb') || t.includes('method')) return 'korb';
+      return 'gummifisch';
+    }
+
+    const LURE_IMGS = {
+      gummifisch: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAAC4klEQVR42u2cvUoDQRSFr4tYaG0jWmgRmxSLpSxiI1iIoI/hI9jYWVv5GoFgEbARkTSKWE8RC+0EOxsVtAibLOvsZP7vxJxTrUFD5nz33PkhztziyuYPQWzKYAEAAADEp3mbP1rfOYJzDXq+7Rj9/pzJJAzj/YPQAlA3/vXxBg43aHVr1wjERABV82G8HQgVhAzmh1HVL1XrzmA+L4TM5E0gNwjaAEpaMN8vBFkKsBHzrLwQbjthVL+98Srzm1KABHgyfu9keKjwdNcKfxQBjVtNabytAIDJeACwNL/J+OvLb+P2kxSA+gRmM5hpqfqkADQPTr2ciwEopPFJAFBFevKgwwGKYTwrANkAt1uH1Bdd7fcIAcjWeNv+zwKgXvXbrUPpc10mcGwBxah4VgBV81Vmy+QTDpfZbACq0TY1ngNOrPYTBUBeCLrvLhIR0X2X6GoQt8I44egoC2n81/vryPxSBxs9OtjosQ88BfODAcgLQWcXx6OfP95e6OPtJZmNlS/zXduPdwB5Iajz0Kazi+NRlVeNrz5zpSCVyvc+B3Qe2kTUppSVmvneAOSFoL4YSCe+peW1UeUvLa/BfJ8AmnaOfdGl0x7R+f5Co/FXg/2pNt9H/3cCoDrHmeaKnJoEDOmrz05Oe59ENE5C9TXIQwsaR1Cdhv9o+nC8wrkNeZmEddIABV6G6qYBKQi8E366a9H15TdKO3YCZrUluaYgmDuz2JKSAjBLaXBJQRRHkAZmAKmmQbZYiP25orsQMw2TVmPylmFXILZtiK0MyzS4QLAzWL9AYqSCtQ9MakkhDDYHoZ8KmxSwN2JZxcUwOJVUJLMkSenLuC6pME0B1oTMqQCAYKnQSwEARJrPACDR+ezPcXR5sUT91g/ITaWf9Ys78G+qzJICQAriVL9WAgDBj/lGCajTAgR385subVImABDCmk+EO+OCtxznO+NUICC97uENAED4M94JABR4HwABwMzoF6sSdtjlOWLwAAAAAElFTkSuQmCC",
+      dropshot: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAACE0lEQVR42u2cvUrDUBiG05BJBAcHQVycnFwEIVMpaEGXQkHwGgQHx16Co4PgNRSEgosFFUqnQqFLL8Cl96GDnlJi0+SYk57va54XCqU5Dcn7nDfnp/Srbe0ffQXIm0IsAAAAkD9F//nSYb2Ncyn6HPas2tdsBmGMdw8iF4Ck8bPJQMRNvve68/fn7WsR13Rw0rACEdqYP5sMxJgvVUmPsp4aoY35yA5EHggh5vuFENqcBBWDkBuAoYX5biEsSwELMWkrYXr/elNAAqQlAAEAAAgAAEAAAAAqX5H2G4gffxeMZzfB9scTAHzo9Ornx5hx4nMNQKJNirMBYaQByEYBsAUiAcpGA8gCIiEllQIg8bFVeQA2QMqAAQALIOMSQACgwHTXBQgAeAYBAM8g2AsqqPFzt1AKSIAn4wHg2XgAZBicJtdrgajKZq7D4EoASDOa7eg1aHTbCIJAzh80mIYCAAEAAAgAAEAAAEB5mg77wd7uzvw1HfZV3kek0fisY8f1CwCUbf7L2+jP8VYznrfTAiHSZv4y45NQWs1YDQQGYWkATHWPZNUP6b1/WRIkDczGz2T1FBIg8REkMQWaldb7cyUACG7Mtx6EF2n5hmBmM2aamSXTzvcsaNG3tMpZKxMgCYLmnr+qbJmqmnF5F2I+e79tzTh1VRNfHzqZbS7v7r1fp9OqiVpAaDK+EADEVgQAkBt9A8ec1JnWLLqWAAAAAElFTkSuQmCC",
+      wobbler: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAAC70lEQVR42u2cv27bMBCHTwKnDu1gIEORAs2SAt2S2Q4iwC8gePDWwi+QLWsHr938Aka7ZTD8AgFsxJ6brUOXFGinABmaF3CXEFAU/aEokkdav9scxIzyfXcnkpYZvXr7YUcItoiBAAIgAMEXQudNR2cpyJXE3c2y0e9HTW7CAG9ehJKAPPi/P9YgXBKHp+eNRNQKyMIHeD0RVRJiwLcTWV5VrTsGfF4JcZNBEO0kKAuQtgDfrISiKsBCzLeVMLLfbRWgAnyrAAQEQADCXYhQLvTr61/a7718PIYAV7BVx/NFiggF+uTTR+2x599/Vv49ThnCR/BtYKvKy0qR18AhQvgC3jT0JlKkDA4Romvgq2RwiBBc8H0AryLCtgThGn4e/Jvp72ev/31575UI2xJin+CX/YxbhOlpsVMBTeB3UULMAT+0sCkBe0HMESP7eauArQKqZjs+zISCrwBdCV2Cz7oV0VXguAl3RYBcPRZtBYcY8v8wvSpGBexzC9qXKrCV/U4qIC9hmqwB33ULunw8pj/ze5omaxr0olUoEmzDdzINvVhsiYho0ItWoWW9bfjWBVwstoXgn6ogeTc58GqrIn+vCvYTMZWsH/Si1WZ+n8wnB0TEu2fEAd6agLKsbwLBhYyimVnQT0Xo9HpZBbNR/9kuYxEc088FcYM3JkD3Jrt52CVERLNR/wWEoi1fCfHk2y0REd1+PtG+ZjkGEdEwHbPedwRHu9k87BIJXjUjTTwber288m7GJTizXguiZtvIwh+mY29kCBdZ3wZ828iD5m45rQXMRn2ixTZRlVDXbroK3vpCzJes9xV8KwF1VYCsV48Xm3HyYIn8qR9FEmSWZ8H7AH+Yjr2DL3nmD+4Q+9RuQsn6WgF3N0s6Okvp8PS88gvbshUBvF72K1WAkgTG8D3j61p56QcyWVt1gyDr6+GXHdoU3IlZ18urIPq86olZODPOcstpfWZclQhEeRg9NREizINvJQBhcSWMgIBOxX9d9peP7OlwfgAAAABJRU5ErkJggg==",
+      spinner: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAACRklEQVR42u2cPU7DMBiGWysTSD0AgoEJdSwjQogBsXcB9QodOnIIRgaugGDpBRgQ6lzGjgxwAiRmmFxZbuzYjv19Tvy+Y5oY9Dz+/Cclw72Dk78BwhYBBBAAAQhfqpCHji+mIGfI5/vS6/6hzyQM8PFFOAnQwX+v30DYkMPTSy8RjQJU+AAfJsImQQB+mqi8bEO3AHxeCZVPI1R5OP9wvnexmmQvQZ8XGucAaYsSvg/0LsqQEvT5oOL8p0zQZ/ORcxtPjz+17eVeGcYKoOr9Onwf6C4ycpRQVwWCu+fP5qMo8OvaijGspY7ggh8TvE1E7hIEF3yKdEGC6Cv8rkjAcTQEQAACARCQPHJTpG+WUkf+vVx3xqQVQC0hd/gsQ5AqIZUIte3cz4RYDuMWq8l2XS5BcZwF3f9+7Vy72z/qvwBdgg4v9DTUFX4deP03KhGsx9EqJJOM0PZc4N+Mxzu/v2w22/soJLAKcJERA7orfHmdUkI2AkKhhsQEv04CNmKRInt/E3xdkm2+IKmA1+VzLwSsr8+Cn3VlcDW9RQXgKAKJOwSFlFWWc0CLZ1MyKKYC5HLSdXUj70u9DC1yCGqSQLUELU6A2ptNkNXrRe2EKSXItb2tpxdxFsRdCUWfhuY2JGEfgI0YAgEQgEAABCAQAAEIBEAAAgElCpCvUNre7kb8Y3pRGxWQ4xCEKqDp/U4VAAlx4HtPwqotSGgP3/TRJmsFQEJa+IMBvhmXfMhp/c04mwjEbfSIJgAi4oFvJQDBUQQEIHHyD8YZDCkrErcbAAAAAElFTkSuQmCC",
+      blinker: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAACB0lEQVR42u2cPU7EMBCFZ6OpOAKioaKnokI0tJHQao/ADagpqLkBR0AIaVsaRLUVV6DhHlBZClESYntsj8fvtfsnfd8bexPtenN0fPZDSLF0QAABEICUC4e86PTyBuRm8vXx6vX8jc8mDPDyIlYJGIP//nwH4ZmcnF95ifhXwBA+wIeJWJLQAX6aDHktLd0d4JeV0Pm8CRInYbUAZwvwZSVMTQEuxLRdCaP9eacAE6BtAhAIICKiXb+lXb81L4A1giciur+7nXz8ef8CASnhj8HPibAihGtovWUhrLH1PqldCNfQeikhGmVwja23JIQttL7m5Yottr4mIWy99dqFcGutlxAiKYJbb32oECkJjNaXFcFofVkJjNbLiAiVwGh92Wng1K3fvx2qB9xfXySTECxg+CGtT4DLw+NTvglYK2FNeyyAD90HRDbhlqchpPVJvoa2KCEWfpILsRZExCw5WW5FWJUgCT6pACsiHHCp2w7ZBdQmIQfw7AI0iygBvJgADRI0AC8qoISIIXT8KiKDBI0tVylASkRtwNUJ8JVQO3CVApZEWAOuWsAUYGvA1QtoBbwL/qIEARDwJ+5gifGpH0hcHM/xwR2YAI1LEKYgT/tXTQAkyMD33oSHtiAhHv7coU2LEwAJaeET4cy45EtO9JlxSyKQdauHmACIkAMfJQDBrQgIQGTyC63ELqZSgD9VAAAAAElFTkSuQmCC",
+      spoon: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAACeElEQVR42u2cPU7DMBiG08gSEkunLoiFiY2hB0AIcYFOHRBiRmLqQTohMSPEwMQFEEIcoAMXYGHr1JEJJlfGyo8d/3xv0vedWyd9Hn9O7KQe7R8c/xaMWEoioAAKYOSiunzp6HRGcjX5+njx+vzI5yJM8PFFOAmwwX+v3km4JofTMy8RrQJM+ATfTUSThJLw08Tk1TR0l4QvK6H0aYQJk+AsQNsi/LgSqqqAEzG0mTB7f94qYAWgVQCTNwrxpJabifd3FuM1BeQE3tZGX4QoROjzyxvv9p6f7mvbR5ahEMB3Ad7WhilEHxNRhJICHwO6qxAtA1GEyg0/NfgmGaYIFAlqyOCbRKBUQ7kr8OuGpxh3YHAVEAp/72r64PrZn8fVdVcJCEOSytXTYgFv+66PEFPCYCpA9/42+CHQXdt1kaElSFVBOST4XY+jz1fiepB9MS4XfKnjiQlw7f2okaoCLkcPpQJS3zb25XiQSxFVUHKMzV3gn7zdFa+Rjn8xm2MKsOHElIHe42EENEHLMROuy+f5bdb5AOQjyb71YoiLsO410lP7rtHnnXs2zNvQId2G9rUKpHp/kgromwRJ+MmHIHQJCOeXRIDZm1AlmOcl+VgyWQUgS0CBn3weoH/ccjPZ/mjJ1VIk8FknYovxervMKyHCrsCdey/IrgYbSgoZVcPeTr8ZVyeiClaMd0PRwYsJqIJiP4WKcdHm29EBsPj/ADAhQw4X4yiAAv5Fbyxh7/rBhEXztDfuYAUgDkGsgjy936kCKCEOfO+LsGmLEsLh123a1FgBlJAWflFwz7jkQ07wnnFNIhi30SOaAIqIBz5IAMOlCApg4uQPLWFC8I4yOUUAAAAASUVORK5CYII=",
+      sbirolino: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAACp0lEQVR42u2cPUtDMRSG29BBnJ3ERRxEutVdupcOLk7u0l9U3J26OEh3cddNnIqLOPUHdNNBAiG9Sc5JTj5s3xdKsc2HfZ9zTm7uvdz+4fH5Tw+qJgULAAAAoHoaxHQ6vbqGcw59vjyy2vc5izCMlwdBAmAb//X2DIcdOhmNWSCCAEzzYXwcCB8EBfPzyPTLV7oVzK8LQXEGgdIgkAFoWjBfFkJXFmAj1tpOGNFfNguQAa1lAAQAAAABAABAZTQoMcnFPHxI+zEbA0Bp013t9wnGoITxi+FmFep3835wZo+xDyBULvMXw81Kvyh9u9pzs4ii9WRK+ky6b3YAtvkpY+WCoM0y37kGmn3s92oAtEmciKdmhBQE26TQ39z+1QCY5ueokRIQpMzKMYeSKjutHM6mGONqm7JGFClBuaI/dfwSkV+tBJWOfu68PvOPlk/Zaj23vWo9+mPmoZjvg0ARB2KxfUALio183+FqTm3dmKUvmc0m/l3ow/G4aAaYu+Xbb38Zunt73frsfnRJbqvb+74L9e+ac778+7/NG7V28myo/cNd5nMhUubijuHMgNBF+dzH/74MoJ4jWk+mpLLDKTVd41HLnr5dUTQDzJNoJcyXWigllbIgRwOodaYyx7xUUL52ru9CY6ta0dlilklDpYBVrUVjrflCZlHMjNljKClTckUpd+FtIfKL7oRtCFIgzLFKmR9bx1OkcpSHVAhm/xqRr+t3iaOo6H1AaH/APY/TBW3Xrgl37QPEL8pr00wQ3IzAXRHCJQn3BVUAAHMLL8IQAAAABAAAAAHA/wagd2n2Uz8g+V0wMqDVEoQsKBP9pAwABBnz2YuwSQsQ0s13PbTJmwGAkNf8Xg/PjMtecpKfGecDAdGqhxgAgJAzPgkAhFMRAADJ6Be1gXg9fYQhJAAAAABJRU5ErkJggg==",
+      wurm: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAAC1UlEQVR42u2cvVEDMRCFZQ0JhGTGJCSQUwBDCxRBDWQEzlwDRbgFhgIogIQEjzOnDiESIw6ftKv9OcG8TRhs0M/7dp+ks0ezk7Orz4CYLCIkAAAAQEwXRy3/dHFzB+VG4v1lzfr7GWcRhvD6IEgAhsJ/vD5D4ZE4v75lgagCyMWH8G0gShAixLeJXK+SdUeIPy2EyGkEIYNABpBoQXxdCIeqAAex3k7CyH7fKkAF9FYBCAAAAMQ/AbCZX7Je/2/9TwogTXIzvwy7x4cQQgi7x4cfr3uIP1X/kwLIJ3d8f/c9+fx3r5i6f3cAh8TnWoSV9fRoRdE682rvaYtASQDL/icFwJmMtRXU2u8FQvTIvP3TOuyf1uZWUGrnUP89rAfRQ/wxETSzkDIGjyRwB0BddBfbNxcrGmsv9W+ZBO4AauKnyebiW2Qh1XooSeANIVqLb52FFOsZCm+1HrTAi9biDydvZUU166klgVTIQydvcwviil/LQs2DVKl97UosnfzVAUj9VkuAFuuxqMTSOCgQolZnVPG1BaBaj0UltqyDzQA0xZcK0Go9mpVIFb8GMUrFb8k6iQBS62mpRM4YuAkZOYOk7vVbIEie5UiSgLs11RSfZUGL7duvQXLKXcOKtKyHWonDMWiLz16EcwgS35dakYb1tIxBW/ymbeiwEqTic61I23q4Y9AUv/kgljrREl9iJZo2WFsPtMUXnYQtxK/ZgIX1tKwHWuKLH0VYBHdX5JkI2uJ3CYBqLRbWQwWruQZ2CaCWgRbWUxPbYvfXdQXUJuchfurjdLky2/11/93QNOnT5crFekqgLXZ/XQPIMzD/6ZH9XpXXfQVQP1H7q4GvpwMAACAAAAC+I10sMbz1AyGLpOfw4g5UQI8WhCrwyX5SBQCCjvjsRTinBQhy8ccubSpWACDYih8C7owztxzxnXElEAiae6gBAAg94UUAEHgUAQAInfgCyVsp6SmzndEAAAAASUVORK5CYII=",
+      made: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAACO0lEQVR42u2cPU4DMRBGNytXHAHRUKVCSBwAITroqNNwgZwh4gxcgIaajnQI5QBIiAPQcA9SORpZseOf8Xg9+b46a4v3duyMgzw7OZ3/D0izjEAAARCAtIvJeej8+gHkPPndvCV9fpayCQM8v4goAS74v69PEPbk7OomScRBARQ+wOeJCEkYAb9OKK/Q0j0CflsJY8ogSJmEaAHWFuDzSthXBWjEptYJ4+2XrQJUwNQqAIEACEAgAAIQmRjJyV4vvqM/u/i5hABp6L7nNMswktDvXz6ix3h/vD0KGaY2/BTovudcGZokmFrwc8GHZFgRmiQYbvic4EMitEgwvcB3RaRKmOo3MNMb/BQJPXwDM4Oy+KDfPT9Fj7FersRkGM3wU6D7nnNlcEsw2sDnQo+VYefiEqHqLIgbfmj83P2FXYB9E2izJBF3vtrwa0lgqQBpCa3g15iPbQmiEmqJ2De2NHx33tIqYN0D6MbEKcIdC2dBByTQt4KCyz0NbdWldinAheSTkTuetlTvA3wyjhl6s0aME6pd6tbLVZON2HbIpX+TikaMHhf0Nl/XAujbJyWBzsNR0d1XgKQEbvjie0BtCXZP4GzSXKk4DU3oQXJl+CoJvwcUfO3NXZ7wi5jyHkS1gB4aO/xzLgRAAAIBELCLvVjCvfUDKYvl6V7cgQqY4hKEKpB5+6MqABJ44CdvwtQWJJTD913aFKwASKgLfxhwZ1z1Jaf4zriQCCRu9WATABF84IsEIDiKgACEJ1vLWS7rm26okwAAAABJRU5ErkJggg==",
+      mais: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAACZElEQVR42u2cPU4DMRCFE2srihwA0VBRhxqhXIEyEidIkSNQcASKnAApJVeIUGo4Ag0nyAWgGmQcr9c/M16v/V5te5X3zcza42jnF5c3PzNoNClYAAAAAI2nLmbS9f0DnOvR1/tb0Ph5yEsYxvOD8AJgGv/9cYDDPbq6XQWBGASgmw/j40C4ICiYLyPdL1fpVjB/XAgqZBEoDYI3AKIF83kh2LIAB7HSTsKI/rxZgAwoLQMgAAAAKJ+6Vn7oy93n4JjtcQkAuU3vG58LRteK+Y9Pq8E5r8+Hf/NzQOhg/PlYAkFrSYLoSi4PoT9cXzPEeB8QUhDO7gMkT8KhNTkEBpf5rrKUCoHuCPT7gW6siF9vFoNz9rtTcE3mNJ/W0yFMLgNijHeBsEUiPYPbfFsmpGSBLQNUrqhfbxZR5tvmppSyZk7CpvkcskHIEf36+tzwxVsRXOZLrVdlBlCUSJlF69ZQitCMqw2AdPTXVoqqyQDJvTrXNhQlCBkgI4pKqSyQiv4qM4AbgnRpU1LRaLYPuEXr0/P06OQyjbMR16eq7gO2x+XfLozMizkhmwAl7wPEmnGS21Ez+l3PN1sJYxo/Sjt6vzuxQvAtbXo2xJSlyd8J6wZwQdDN9zFIH9PkvyJMCLElaeg+oKSILu4lTD88BgSH8aUr2y7IrMmh29Qazc++DZ1CTa4aQGvmNtmKAAAIAAAAAgAAgOIAUKfO/OoHlCZbJxQZUGoJQhbkiX6vDAAEHvODX8I6LUBIN7/vo03ODAAEWfNnM3wzTrzkJH8zzgUC8qsebAAAgs/4JAAQWhEAAPHoF++TQI0AynYlAAAAAElFTkSuQmCC",
+      korb: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAABw0lEQVR42u2cvU7DMBSFb61MPAJiYUKsXdgQAyugTrwKA0MHBl6FqQJWBsTG0pWRhfeAyVJUYjeO7Ws7+s7YJmlyvhz/3FpeHBye/AoqJoMFAAAAKqduyknH5yucc+j7YxN0/CKkE8b49CBGAdg1/mf7jsMOHS0vgkDsBdA3H+OngfBBMJifR32/fE23wfyyEEzIRVAchNEALC3MTwthKAVMxGqbCfP266aABNSWAAQAACA9ddo/+LZ5Gvz8c/slIiJny1Pv+RrHXa5u55kAl/m1SfM+/xXjcg1D7UPdrx8Hv7+6vhERkdeXZ+91NI57WN9lSYIt0PWLc0bzjXKZX5vsfWokwWB+WQiMghiGAgABAAAIAABAAAAAUtbeamgrBTSN2fxU+WpKJKD2BMRWBOeQoJz/D5AAOmEAIAAAAAEAAAgAAMg2ibFLPVpRrqUpRRLQGgQt80UUF2aJ+MsSNS1NzGV+sYVZOR+q9fvs5vxwdMIIAABAAGgKgB0i7e76gdIPQUlArU0QKdB5+0clAAhpzA/uhPu0gBBvvmvTJm8CgJDXfBH2jMve5ETvGecDgca1HskAACKd8VEAEKUIAKA0+gMDtMVRc+xdgAAAAABJRU5ErkJggg=="
+    };
+
+    function formatKoeder(text, score = 6) {
+      const pal = indexPalette(score);
+      const typ = erkenneKoederTyp(text);
+      const imgSrc = LURE_IMGS[typ] || LURE_IMGS.gummifisch;
+      return `<span class="lure-line"><span class="lure-ico" style="background:${pal.bg};border-color:${pal.border};box-shadow:0 0 0 1px ${pal.bg};" aria-hidden="true"><img src="${imgSrc}" alt="${typ}" loading="lazy" onerror="this.outerHTML=decodeURIComponent('${encodeURIComponent(buildLureSvg(typ, pal))}')" /></span><span>${text}</span></span>`;
+    }
+
+    const SCHONZEITEN = [
+      { art: "Aal", zeit: "keine Schonzeit", mass: "45 cm", start: null, end: null },
+      { art: "Äsche", zeit: "01.03. – 15.05.", mass: "30 cm", start: [3, 1], end: [5, 15] },
+      { art: "Bachforelle", zeit: "01.10. – 28.02.", mass: "30 cm", start: [10, 1], end: [2, 28] },
+      { art: "Barbe", zeit: "keine Schonzeit", mass: "45 cm", start: null, end: null },
+      { art: "Barsch", zeit: "keine Schonzeit", mass: "kein Maß eingetragen", start: null, end: null },
+      { art: "Brasse/Güster", zeit: "keine Schonzeit", mass: "30 cm", start: null, end: null },
+      { art: "Döbel", zeit: "keine Schonzeit", mass: "kein Maß eingetragen", start: null, end: null },
+      { art: "Flusskrebs", zeit: "01.11. – 30.06.", mass: "11 cm", start: [11, 1], end: [6, 30] },
+      { art: "Hecht", zeit: "01.02. – 30.04.", mass: "60 cm", start: [2, 1], end: [4, 30] },
+      { art: "Karpfen", zeit: "keine Schonzeit", mass: "40 cm", start: null, end: null },
+      { art: "Lachs", zeit: "01.10. – 28.02.", mass: "50 cm (nur Besatz)", start: [10, 1], end: [2, 28] },
+      { art: "Meerforelle", zeit: "01.10. – 28.02.", mass: "50 cm (nur Besatz)", start: [10, 1], end: [2, 28] },
+      { art: "Nase", zeit: "keine Schonzeit", mass: "25 cm (nur Besatz)", start: null, end: null },
+      { art: "Quappe", zeit: "keine Schonzeit", mass: "40 cm", start: null, end: null },
+      { art: "Rapfen", zeit: "keine Schonzeit", mass: "40 cm (nur Besatz)", start: null, end: null },
+      { art: "Regenbogenforelle", zeit: "keine Schonzeit", mass: "30 cm", start: null, end: null },
+      { art: "Rotauge/Rotfeder", zeit: "keine Schonzeit", mass: "20 cm", start: null, end: null },
+      { art: "Saibling", zeit: "01.10. – 28.02.", mass: "30 cm", start: [10, 1], end: [2, 28] },
+      { art: "Schleie", zeit: "keine Schonzeit", mass: "25 cm", start: null, end: null },
+      { art: "Seeforelle", zeit: "01.10. – 28.02.", mass: "30 cm", start: [10, 1], end: [2, 28] },
+      { art: "Wels", zeit: "keine Schonzeit", mass: "50 cm", start: null, end: null },
+      { art: "Zährte", zeit: "15.03. – 30.04.", mass: "35 cm", start: [3, 15], end: [4, 30] },
+      { art: "Zander", zeit: "01.02. – 31.05.", mass: "50 cm", start: [2, 1], end: [5, 31] }
+    ];
+
+    const RECHT_HINWEIS = {
+      weser: 'Bezirk 8 Weser (§ 7, § 9, § 12, § 15): Max. 2 Handangeln (je 1 Haken, max. 10 m Abstand), 01.02.–30.04. Raubfischköder max. 6 cm (ohne Wirbel/Haken) & kein Köderfisch, kein lebender Köderfisch, max. 3 Edelfische/Tag.',
+      hafen: 'Hafengelände: Nur für Mitglieder & max. 10 Angler gleichzeitig! § 12 beachten: 01.02.–30.04. Raubfischköder max. 6 cm, kein Köderfisch.',
+      spundwand: 'Spundwand/Ufer: Max. 2 Handangeln (je 1 Haken, max. 10 m Abstand), nicht unbeaufsichtigt lassen, Stahl-/mehrfädiges Vorfach bei Raubfisch, 01.02.–30.04. Kunstköder max. 6 cm.',
+      kiesteich: 'Vereinsteich (gleiche Schonmaße/-zeiten wie Bezirk 8 Weser): Max. 2 Handangeln (je 1 Haken, max. 10 m Abstand), 01.02.–30.04. Kunstköder max. 6 cm, keine Wasserfahrzeuge.'
+    };
+
+    const SPOTS = [
+      {
+        id: 'weser',
+        spalte: 'weser',
+        name: 'Weserverlauf',
+        info: 'Start 51.986874, 9.446184 · Ende: Eisenbahnbrücke hinter dem Hafen',
+        typ: 'fluss',
+        ortRaub: 'Kehrwasser, Buhnenhinterläufe, Innenkurven, Pfeiler Richtung Eisenbahnbrücke',
+        ortFried: 'Ruhige Rückströmer & Kiesbänke abseits der Hauptströmung',
+        ortSalm: 'Strömungsberuhigte Steine, Prallhänge & Einläufe'
+      },
+      {
+        id: 'hafen',
+        spalte: 'weser',
+        name: 'Hafen (Einfahrt & Becken)',
+        info: 'Einfahrt 51.983112, 9.520924 bis Becken 51.9822429, 9.522904',
+        typ: 'hafen',
+        ortRaub: 'Strömungskante der Hafeneinfahrt, Kaimauern, tiefes Hafenbecken',
+        ortFried: 'Ruhiges Becken, geschützte Ecken & flachere Übergänge',
+        ortSalm: 'Strömungsberuhigter Randbereich nahe der Einfahrt'
+      },
+      {
+        id: 'spundwand',
+        spalte: 'weser',
+        name: 'Spundwand',
+        info: '51.989478, 9.473641 · Steile Kante',
+        typ: 'spundwand',
+        ortRaub: 'Direkt an der Spundwand, Ecken, Pfeiler & Schattenkanten',
+        ortFried: 'Tiefer Fuß der Wand bei schwachem Zug',
+        ortSalm: 'Kanten mit leichter Strömung & Sauerstoff'
+      },
+      {
+        id: 'kiesteich',
+        spalte: 'kiesteich',
+        name: 'Kiesteich (Stillwasser)',
+        info: '51.991918, 9.492082 · Unabhängig vom Weser-Pegel',
+        typ: 'see',
+        ortRaub: 'Steilabfälle, Kraut-/Totholzkanten, Schilfgürtel & tiefe Löcher',
+        ortFried: 'Kanten zum Tiefen, Plateaus & geschützte Uferbereiche',
+        ortSalm: 'Kühlere/tiefere Zonen, Zuläufe & Freiwasser (Sbirolino schwimmend + Wurm!)'
+      }
+    ];
+
+    let kartenModus = 'hybrid';
+    let leafletMap = null;
+    let activeLayers = [];
+    let selectedDayIdx = 0;
+
+    function updatePegelBanner() {
+      const valEl = document.getElementById('pegel-top-val');
+      const statusEl = document.getElementById('pegel-top-status');
+      const metaEl = document.getElementById('pegel-top-meta');
+      if (!valEl || !statusEl || !metaEl) return;
+
+      const v = Math.round(PEGEL.aktuell);
+      const mw = Math.round(PEGEL.mittel);
+      const mnw = PEGEL.mnw ? Math.round(PEGEL.mnw) : null;
+      const mhw = PEGEL.mhw ? Math.round(PEGEL.mhw) : null;
+
+      valEl.textContent = `${v} cm`;
+
+      let label = 'Im Normbereich';
+      let cls = 'pill-good';
+      if (mhw && v >= mhw) {
+        label = 'Hochwasser'; cls = 'pill-bad';
+      } else if (mnw && v <= mnw) {
+        label = 'Niedrigwasser'; cls = 'pill-mid';
+      } else if (v > mw + 30) {
+        label = 'Über Norm'; cls = 'pill-mid';
+      } else if (v < mw - 30) {
+        label = 'Unter Norm'; cls = 'pill-calm';
+      }
+
+      statusEl.textContent = label;
+      statusEl.className = `pegel-pill ${cls}`;
+      const quelle = PEGEL.live ? `Live (${PEGEL.zeit} Uhr)` : 'Richtwert (offline/blockiert)';
+      metaEl.textContent = `Norm (MW): ${mw} cm · ${quelle}`;
+    }
+
+    async function ladePegel() {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4500);
+      try {
+        const res = await fetch('https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations/BODENWERDER/W.json?includeCurrentMeasurement=true&includeCharacteristicValues=true', { signal: ctrl.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (data?.currentMeasurement?.value != null) {
+          PEGEL.aktuell = Math.round(data.currentMeasurement.value);
+          PEGEL.zeit = new Date(data.currentMeasurement.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+          PEGEL.live = true;
+        }
+        const vals = data?.characteristicValues || [];
+        const findVal = (sn) => {
+          const e = vals.find(x => x.shortname === sn);
+          return e ? Math.round(e.value) : null;
+        };
+        if (findVal('MW') !== null) PEGEL.mittel = findVal('MW');
+        if (findVal('MNW') !== null) PEGEL.mnw = findVal('MNW');
+        if (findVal('MHW') !== null) PEGEL.mhw = findVal('MHW');
+      } catch (e) {
+        PEGEL.live = false;
+      } finally {
+        clearTimeout(t);
+        updatePegelBanner();
+      }
+    }
+
+    function renderSvgFallback(modus, hinweis) {
+      const container = document.getElementById('karte');
+      if (!container) return;
+
+      const labelsOpacity = modus === 'hybrid' ? '0.96' : modus === 'map' ? '0.88' : '0.45';
+      const riverColor = modus === 'map' ? '#2563eb' : '#184e70';
+      const landTop = modus === 'map' ? '#1e3547' : '#283d2e';
+      const landBot = modus === 'map' ? '#142634' : '#17252c';
+
+      container.innerHTML = `
+        <svg class="svg-fallback" viewBox="0 0 920 360" aria-label="Oberflächen-Schema">
+          <defs>
+            <linearGradient id="landGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${landTop}" />
+              <stop offset="55%" stop-color="#1f3126" />
+              <stop offset="100%" stop-color="${landBot}" />
+            </linearGradient>
+          </defs>
+          <rect width="920" height="360" fill="url(#landGrad)" />
+          <ellipse cx="545" cy="92" rx="68" ry="28" fill="#1b4d6e" stroke="#60a5fa" stroke-width="2.5" stroke-dasharray="6 4" />
+          <text x="545" y="52" fill="#d6ecf8" font-size="13" opacity="${labelsOpacity}" text-anchor="middle">Kiesteich (Stillwasser)</text>
+
+          <path id="weser-fluss" d="M 40 240 C 120 155, 225 140, 315 205 C 395 262, 465 295, 555 235 C 635 182, 705 215, 765 262 C 805 292, 835 282, 855 275" fill="none" stroke="${riverColor}" stroke-width="32" stroke-linecap="round" />
+
+          <line x1="740" y1="265" x2="825" y2="312" stroke="#4ade80" stroke-width="11" stroke-linecap="round" />
+          <rect x="842" y="246" width="14" height="56" rx="3" fill="#f97316" />
+          <text x="849" y="234" fill="#fed7aa" font-size="12" opacity="${labelsOpacity}" text-anchor="middle">Eisenbahnbrücke</text>
+
+          <circle cx="110" cy="222" r="10" fill="#fbbf24" stroke="#08131c" stroke-width="2.5" />
+          <text x="110" y="200" fill="#fef08a" font-size="13" font-weight="bold" opacity="${labelsOpacity}" text-anchor="middle">Beginn</text>
+
+          <circle cx="345" cy="212" r="9" fill="#38bdf8" stroke="#08131c" stroke-width="2" />
+          <text x="345" y="190" fill="#bae6fd" font-size="12" opacity="${labelsOpacity}" text-anchor="middle">Spundwand</text>
+
+          <circle cx="740" cy="265" r="9" fill="#4ade80" stroke="#08131c" stroke-width="2" />
+          <text x="740" y="298" fill="#bbf7d0" font-size="12" opacity="${labelsOpacity}" text-anchor="middle">Hafen-Einfahrt</text>
+        </svg>
+        <div class="badge">${hinweis} · Schematische Kurve (kein Live-Flussverlauf)</div>
+      `;
+    }
+
+    function updateExternalMapLinks(modus) {
+      const gHyb = document.getElementById('ext-gmaps-hyb');
+      const gMap = document.getElementById('ext-gmaps-map');
+      const osm = document.getElementById('ext-osm');
+      if (gHyb) gHyb.href = 'https://www.google.com/maps/@51.986,9.488,14z/data=!3m1!1e3';
+      if (gMap) gMap.href = 'https://www.google.com/maps/@51.986,9.488,14z';
+      if (osm) osm.href = modus === 'map'
+        ? 'https://www.openstreetmap.org/?mlat=51.986874&mlon=9.446184#map=14/51.986874/9.488000'
+        : 'https://www.openstreetmap.org/?mlat=51.986874&mlon=9.446184#map=14/51.986874/9.488000&layers=H';
+    }
+
+    function ensureLeaflet(ms) {
+      return new Promise((resolve, reject) => {
+        if (typeof L !== 'undefined') return resolve();
+        const timer = setTimeout(() => reject(new Error('Timeout')), ms);
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+        s.onload = () => { clearTimeout(timer); resolve(); };
+        s.onerror = () => {
+          const s2 = document.createElement('script');
+          s2.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+          s2.onload = () => { clearTimeout(timer); resolve(); };
+          s2.onerror = () => { clearTimeout(timer); reject(new Error('CDN blockiert')); };
+          document.head.appendChild(s2);
+        };
+        document.head.appendChild(s);
+      });
+    }
+
+    function applyTileLayers(modus) {
+      if (!leafletMap) return;
+      activeLayers.forEach(layer => leafletMap.removeLayer(layer));
+      activeLayers = [];
+
+      const satLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { attribution: 'Esri World Imagery', maxZoom: 19 }
+      );
+      const labelLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        { attribution: 'Esri Labels', maxZoom: 19 }
+      );
+      const osmLayer = L.tileLayer(
+        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        { attribution: '&copy; OpenStreetMap', maxZoom: 19 }
+      );
+
+      let tileErrors = 0;
+      const onErr = () => {
+        tileErrors += 1;
+        const container = document.getElementById('karte');
+        if (tileErrors >= 6 && container && !container.querySelector('.badge')) {
+          const b = document.createElement('div');
+          b.className = 'badge';
+          b.innerHTML = 'Kacheln blockiert (z. B. bei <code>file://</code>) – die Marker zeigen nur die gespeicherten Punkte. Für den echten Flusslauf oben Google Maps / OSM öffnen.';
+          container.appendChild(b);
+        }
+      };
+
+      satLayer.on('tileerror', onErr);
+      osmLayer.on('tileerror', onErr);
+
+      if (modus === 'map') {
+        osmLayer.addTo(leafletMap);
+        activeLayers.push(osmLayer);
+      } else if (modus === 'hybrid') {
+        satLayer.addTo(leafletMap);
+        labelLayer.addTo(leafletMap);
+        activeLayers.push(satLayer, labelLayer);
+      } else {
+        satLayer.addTo(leafletMap);
+        activeLayers.push(satLayer);
+      }
+    }
+
+    async function initKarte() {
+      const container = document.getElementById('karte');
+      if (!container) return;
+      updateExternalMapLinks(kartenModus);
+
+      try {
+        await ensureLeaflet(3500);
+        if (typeof L === 'undefined') throw new Error('Leaflet fehlt');
+
+        if (!leafletMap) {
+          container.innerHTML = '';
+          leafletMap = L.map('karte').setView([51.986, 9.488], 14);
+
+          L.polyline([KOORD.hafenStart, KOORD.hafenEnde], {
+            color: '#4ade80', weight: 7
+          }).addTo(leafletMap).bindPopup('Hafenbecken');
+
+          const pins = [
+            { pos: KOORD.beginn, label: 'Beginn (Streckenstart)', color: '#fbbf24' },
+            { pos: KOORD.spundwand, label: 'Spundwand', color: '#38bdf8' },
+            { pos: KOORD.kiesteich, label: 'Kiesteich', color: '#60a5fa' },
+            { pos: KOORD.hafenStart, label: 'Hafen-Einfahrt', color: '#4ade80' },
+            { pos: KOORD.brueckeEnde, label: 'Eisenbahnbrücke (Streckenende)', color: '#f97316' }
+          ];
+          pins.forEach(p => {
+            L.circleMarker(p.pos, {
+              radius: 8, color: '#08131c', weight: 2, fillColor: p.color, fillOpacity: 0.95
+            }).addTo(leafletMap).bindPopup(`<strong>${p.label}</strong>`);
+          });
+
+          leafletMap.fitBounds(L.featureGroup(pins.map(p => L.marker(p.pos))).getBounds().pad(0.18));
+        }
+
+        applyTileLayers(kartenModus);
+      } catch (e) {
+        leafletMap = null;
+        renderSvgFallback(
+          kartenModus,
+          `Live-Karte aktuell nicht geladen (${e.message}). Nutze die Google-Maps-/OSM-Links oben.`
+        );
+      }
+    }
+
+    function setModus(modus) {
+      kartenModus = modus;
+      document.getElementById('m-hyb').classList.toggle('active', modus === 'hybrid');
+      document.getElementById('m-map').classList.toggle('active', modus === 'map');
+      document.getElementById('m-sat').classList.toggle('active', modus === 'sat');
+      updateExternalMapLinks(modus);
+      if (leafletMap) {
+        applyTileLayers(modus);
+      } else {
+        renderSvgFallback(modus, 'Oberflächen-Fallback aktiv – tippe „Karte neu laden“ für Live-Kacheln.');
+      }
+    }
+
+    function istGeschontHeute(entry) {
+      if (!entry.start || !entry.end) return false;
+      const now = new Date();
+      const md = (now.getMonth() + 1) * 100 + now.getDate();
+      const s = entry.start[0] * 100 + entry.start[1];
+      const e = entry.end[0] * 100 + entry.end[1];
+      return s <= e ? (md >= s && md <= e) : (md >= s || md <= e);
+    }
+
+    function renderSchonzeiten() {
+      const body = document.getElementById('schonzeit-body');
+      body.innerHTML = SCHONZEITEN.map(entry => {
+        const geschont = istGeschontHeute(entry);
+        const status = !entry.start
+          ? '<span class="aktiv">Keine Schonzeit</span>'
+          : (geschont ? '<span class="fehler">Heute geschont</span>' : '<span class="aktiv">Offen (Richtwert)</span>');
+        return `<tr><td><strong>${entry.art}</strong></td><td>${entry.zeit}</td><td>${entry.mass}</td><td>${status}</td></tr>`;
+      }).join('');
+    }
+
+    function geschaetzteStroemung() {
+      const diff = (PEGEL.aktuell - PEGEL.mittel) / 100;
+      return Math.max(0.25, Math.min(2.4, Number((0.75 + diff * 0.9).toFixed(2))));
+    }
+
+    function scoreFuerSpot(id, temp, wind) {
+      let s = 5.2;
+      if (temp < 5) s -= 1.2;
+      else if (temp >= 12) s += 1.4;
+      if (wind >= 25) s -= 0.8;
+      const d = (PEGEL.aktuell - PEGEL.mittel) / 100;
+      if (id === 'hafen') s += d > 0.2 ? 2.6 : 1.7;
+      if (id === 'spundwand') s += d > 0.4 ? -0.4 : 0.9;
+      if (id === 'weser') s -= Math.max(0, d * 2.1);
+      if (id === 'kiesteich') s += temp < 5 ? -0.3 : 0.6;
+      return Math.max(0, Math.min(10, Number(s.toFixed(1))));
+    }
+
+    function bewertungHeute(spot, temp, vEst) {
+      if (spot.typ === 'see') return temp < 5 ? '<span class="ruhig">Bedingt sinnvoll (kalt)</span> – tiefe Kanten oder Sbirolino schwimmend mit Wurm.' : '<span class="aktiv">Gut möglich</span> – Sbirolino (schwimmend) + Wurm oder Uferkanten.';
+      if (PEGEL.aktuell >= PEGEL.ms1) return '<span class="fehler">Eher nein (Hochwasser)</span> – starke Strömung.';
+      if (spot.typ === 'hafen') return '<span class="aktiv">Sehr sinnvoll</span> – Schutz vor Strömung.';
+      if (PEGEL.aktuell > PEGEL.mittel + 50 && spot.typ === 'fluss') return '<span class="mittel">Eher bedingt</span> – nur Kehrwasser ansteuern.';
+      return temp < 5 ? '<span class="ruhig">Bedingt sinnvoll (kalt)</span> – ca. ' + vEst + ' m/s.' : '<span class="aktiv">Macht Sinn</span>.';
+    }
+
+    function koeder(spot, temp, vEst) {
+      const kalt = temp < 5;
+      const mild = temp >= 12;
+      if (spot.typ === 'hafen') {
+        return {
+          raub: kalt ? 'Gummifisch 7–10 cm (Weiß/Chartreuse, 5–12 g) / Drop-Shot' : 'Gummifisch 6–9 cm',
+          fried: kalt ? 'Method/Korb mit 1–2 Maden' : 'Mais/Pellet',
+          salm: kalt ? 'Spoon 2–4 g' : 'Spinner Gr. 1–2',
+          raubFuehrung: kalt ? 'Sehr langsam, 2–4 Sek. Pause' : 'Ruhig mit Stopps',
+          friedFuehrung: 'Am Grund ablegen',
+          salmFuehrung: 'Langsam & tief'
+        };
+      }
+      if (spot.typ === 'spundwand') {
+        return {
+          raub: kalt ? 'Drop-Shot oder Gummifisch 8 cm (8–14 g)' : 'Gummifisch 7–10 cm',
+          fried: kalt ? 'Grundblei/Korb, Rotwurm' : 'Wurm/Made',
+          salm: kalt ? 'Spoon 3–5 g' : 'Spinner Gr. 2',
+          raubFuehrung: vEst > 1.1 ? 'Etwas schwerer' : 'Langsam absinkend',
+          friedFuehrung: 'Statisch am Fuß',
+          salmFuehrung: 'Langsam an der Kante'
+        };
+      }
+      if (spot.typ === 'see') {
+        return {
+          raub: kalt ? 'Gummifisch 7–10 cm (Motoröl, 5–10 g)' : (mild ? 'Gummifisch 7–11 cm' : 'Wobbler 6–8 cm'),
+          fried: kalt ? 'Feiner Korb, Pinkies' : 'Boilie/Mais',
+          salm: 'Sbirolino (schwimmend) mit Wurm · Alt.: Spoon 2–5 g',
+          raubFuehrung: kalt ? 'Lange Grundpausen' : 'Gleichmäßig',
+          friedFuehrung: 'Ruhig ablegen',
+          salmFuehrung: 'Sehr langsam einholen mit Pausen (langes Vorfach 1,2–1,8 m)'
+        };
+      }
+      return {
+        raub: kalt ? 'Gummifisch 9–12 cm (12–18 g)' : 'Gummifisch 8–12 cm',
+        fried: kalt ? 'Schwerer Korb im Rückströmer' : 'Futterkorb',
+        salm: kalt ? 'Blinker 4–7 g' : 'Spinner Gr. 2–4',
+        raubFuehrung: vEst > 1.2 ? 'Faulenzen' : '2 Kurbelumdrehungen',
+        friedFuehrung: 'Ruhig im Kehrwasser',
+        salmFuehrung: 'Langsam hinter Steinen'
+      };
+    }
+
+    function render5TageVorschau(wetterFluss) {
+      const grid = document.getElementById('days-grid');
+      const detail = document.getElementById('day-detail');
+      if (!grid || !detail) return;
+
+      const daily = wetterFluss?.daily;
+      const wochentage = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+      const days = [];
+
+      for (let i = 0; i < 5; i++) {
+        const d = daily?.time?.[i] ? new Date(daily.time[i] + 'T12:00:00') : new Date(Date.now() + i * 86400000);
+        const label = i === 0 ? 'Heute' : i === 1 ? 'Morgen' : `${wochentage[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`;
+        const tMax = daily?.temperature_2m_max?.[i] != null ? Number(daily.temperature_2m_max[i]) : (4 + (i % 2));
+        const tMin = daily?.temperature_2m_min?.[i] != null ? Number(daily.temperature_2m_min[i]) : (0 + (i % 2));
+        const tAvg = Number(((tMax + tMin) / 2).toFixed(1));
+        const wind = daily?.wind_speed_10m_max?.[i] != null ? Math.round(daily.wind_speed_10m_max[i]) : 14;
+        const rain = daily?.precipitation_sum?.[i] != null ? Number(daily.precipitation_sum[i]) : 0;
+
+        const spotScores = SPOTS.map(s => ({
+          id: s.id,
+          name: s.name,
+          score: scoreFuerSpot(s.id, tAvg, wind)
+        }));
+        const bestSpot = spotScores.reduce((a, b) => (b.score > a.score ? b : a), spotScores[0]);
+        const avgScore = Number((spotScores.reduce((sum, x) => sum + x.score, 0) / spotScores.length).toFixed(1));
+
+        days.push({ i, label, tMax: Math.round(tMax), tMin: Math.round(tMin), tAvg, wind, rain, avgScore, bestSpot, spotScores });
+      }
+
+      const bestDayIdx = days.reduce((bi, d, idx) => (d.avgScore > days[bi].avgScore ? idx : bi), 0);
+
+      grid.innerHTML = days.map(d => {
+        const c = d.avgScore >= 7 ? '#4ade80' : d.avgScore >= 4.5 ? '#fbbf24' : '#60a5fa';
+        const isBest = d.i === bestDayIdx;
+        const isActive = d.i === selectedDayIdx;
+        return `
+          <div class="day-card ${isBest ? 'best' : ''} ${isActive ? 'active' : ''}" data-day-idx="${d.i}" role="button" tabindex="0">
+            <div class="d-top">
+              <span class="d-name">${d.label}</span>
+              ${isBest ? '<span class="d-tag">Top-Tag</span>' : ''}
+            </div>
+            <div class="d-score" style="color:${c}">${d.avgScore}/10</div>
+            <div class="bar"><i style="width:${d.avgScore * 10}%;background:${c};"></i></div>
+            <div class="d-meta" style="margin-top:6px;">
+              ${d.tMin}° / ${d.tMax}°C · Wind ${d.wind} km/h<br>
+              💧 ${d.rain.toFixed(1)} mm · Top: ${d.bestSpot.name.split(' ')[0]}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const active = days[selectedDayIdx] || days[0];
+      const spotList = active.spotScores.map(s => {
+        const sc = s.score >= 7 ? '#4ade80' : s.score >= 4.5 ? '#fbbf24' : '#f87171';
+        return `<span style="margin-right:14px;display:inline-block;"><strong>${s.name}:</strong> <span style="color:${sc};font-weight:700;">${s.score}/10</span></span>`;
+      }).join('');
+
+      detail.innerHTML = `
+        <strong>${active.label}</strong> (${active.tMin}°–${active.tMax} °C, Wind bis ${active.wind} km/h, Regen ${active.rain.toFixed(1)} mm) – beste Wahl: <span class="aktiv">${active.bestSpot.name} (${active.bestSpot.score}/10)</span>
+        <div style="margin-top:6px;">${spotList}</div>
+      `;
+
+      grid.querySelectorAll('.day-card').forEach(el => {
+        el.addEventListener('click', () => {
+          selectedDayIdx = Number(el.getAttribute('data-day-idx'));
+          render5TageVorschau(wetterFluss);
+        });
+      });
+    }
+
+    let LETZTES_WETTER = { fluss: null, see: null, fehler: '' };
+
+    function zeichne(wetterFluss, wetterSee, fehler) {
+      LETZTES_WETTER = { fluss: wetterFluss, see: wetterSee, fehler: fehler || '' };
+      render5TageVorschau(wetterFluss);
+
+      const vEst = geschaetzteStroemung();
+      const tbody = document.getElementById('tabelle-body');
+      const colWeser = document.getElementById('spalte-weser');
+      const colKies = document.getElementById('spalte-kiesteich');
+      const rows = [], weserCards = [], kiesCards = [];
+
+      SPOTS.forEach(spot => {
+        const srcData = spot.typ === 'see' ? wetterSee : wetterFluss;
+        const cur = srcData?.current || null;
+        const temp = cur ? cur.temperature_2m : 3;
+        const wind = cur ? cur.wind_speed_10m : 12;
+        const druck = cur ? cur.pressure_msl : 1015;
+        const score = scoreFuerSpot(spot.id, temp, wind);
+        const col = score >= 7 ? '#4ade80' : score >= 4.5 ? '#fbbf24' : '#f87171';
+        const k = koeder(spot, temp, vEst);
+        const label = score >= 7 ? '<span class="aktiv">Top-Wahl</span>' : score >= 4.5 ? '<span class="mittel">Gezielt</span>' : '<span class="ruhig">Ausweich</span>';
+        const slots = berechneTagesverlauf(spot.id, srcData);
+        const bestSlot = slots.find(s => s.isBest) || slots[0];
+
+        rows.push(`<tr class="spot-row" data-spot-id="${spot.id}"><td><strong>${spot.name}</strong> <span class="meta">· Tageszeit</span></td><td><div class="bar-wrap"><strong style="color:${col};">${score}/10</strong><div class="bar"><i style="width:${score * 10}%;background:${col};"></i></div></div></td><td>${label}<br><span class="meta">Best: ${bestSlot.label} (${bestSlot.score}/10)</span></td><td>${formatKoeder(k.raub, score)}</td><td>${k.raubFuehrung}</td></tr>`);
+
+        const pegelTxt = spot.typ === 'see' ? 'Pegel: unabhängig vom Weser-Pegel' : `Pegel: ${PEGEL.aktuell} cm (Mittel ${PEGEL.mittel} cm, MS1 ${PEGEL.ms1} cm) · Strömung ca. ${vEst} m/s`;
+        const wetterTxt = cur ? `${temp} °C · ${druck} hPa · Wind ${wind} km/h` : `<span class="meta">Richtwerte aktiv${fehler ? ' (' + fehler + ')' : ''}</span>`;
+
+        const miniHtml = slots.map(s => {
+          const sc = s.score >= 7 ? '#4ade80' : s.score >= 4.5 ? '#fbbf24' : '#60a5fa';
+          return `<div class="mini-slot ${s.isBest ? 'best' : ''}"><strong>${s.label}</strong><div style="color:${sc};font-weight:700;">${s.score}/10</div><span class="meta">${s.temp}°C · ${s.wind}km/h</span></div>`;
+        }).join('');
+
+        const cardHtml = `
+          <article class="box clickable" data-spot-id="${spot.id}">
+            <h2>${spot.name} <span style="color:${col};font-size:0.95rem;">(${score}/10)</span></h2>
+            <p class="meta">${spot.info}</p>
+            <p><strong>Wetter:</strong> ${wetterTxt}</p>
+            <p class="meta">${pegelTxt}</p>
+            <p><strong>Heute sinnvoll?</strong> ${bewertungHeute(spot, temp, vEst)} · <strong>Beste Zeit:</strong> <span class="aktiv">${bestSlot.label}</span></p>
+            <div class="mini-grid">${miniHtml}</div>
+            <hr>
+            <div class="gruppe"><h3>Raubfische</h3><p><strong>Wo:</strong> ${spot.ortRaub}</p><p><strong>Führung:</strong> ${k.raubFuehrung}</p><p><strong>Köder:</strong> ${formatKoeder(k.raub, score)}</p></div>
+            <div class="gruppe"><h3>Friedfische</h3><p><strong>Wo:</strong> ${spot.ortFried}</p><p><strong>Führung:</strong> ${k.friedFuehrung}</p><p><strong>Köder:</strong> ${formatKoeder(k.fried, score)}</p></div>
+            <div class="gruppe"><h3>Salmoniden &amp; Forellen</h3><p><strong>Wo:</strong> ${spot.ortSalm}</p><p><strong>Führung:</strong> ${k.salmFuehrung}</p><p><strong>Köder:</strong> ${formatKoeder(k.salm, score)}</p></div>
+            <div class="recht"><strong>Schonzeiten &amp; Regeln:</strong> ${RECHT_HINWEIS[spot.id]}</div>
+          </article>
+        `;
+        if (spot.spalte === 'weser') weserCards.push(cardHtml);
+        else kiesCards.push(cardHtml);
+      });
+
+      tbody.innerHTML = rows.join('');
+      colWeser.innerHTML = weserCards.join('');
+      colKies.innerHTML = kiesCards.join('');
+    }
+
+    const TAGESZEITEN = [
+      { key: 'vormittag', label: 'Vormittag', span: '06–11 Uhr', hours: [6, 7, 8, 9, 10, 11], bonus: 0.35, fallback: { temp: 2.5, wind: 11, druck: 1016 } },
+      { key: 'mittag', label: 'Mittag', span: '12–14 Uhr', hours: [12, 13, 14], bonus: 0.65, fallback: { temp: 4.5, wind: 13, druck: 1015 } },
+      { key: 'nachmittag', label: 'Nachmittag', span: '15–17 Uhr', hours: [15, 16, 17], bonus: 0.50, fallback: { temp: 4.0, wind: 14, druck: 1014 } },
+      { key: 'abend', label: 'Abend', span: '18–21 Uhr', hours: [18, 19, 20, 21], bonus: 0.85, fallback: { temp: 2.0, wind: 10, druck: 1015 } },
+      { key: 'nacht', label: 'Nacht', span: '22–05 Uhr', hours: [22, 23, 0, 1, 2, 3, 4, 5], bonus: -0.35, fallback: { temp: 0.5, wind: 8, druck: 1016 } }
+    ];
+
+    function aggHourly(hourly, slot) {
+      if (!hourly || !Array.isArray(hourly.time)) return null;
+      const now = new Date();
+      const todayPrefix = now.toISOString().slice(0, 10);
+      const temps = [], winds = [], pressures = [];
+      hourly.time.forEach((iso, idx) => {
+        if (!iso.startsWith(todayPrefix)) return;
+        const h = Number(iso.slice(11, 13));
+        if (!slot.hours.includes(h)) return;
+        if (typeof hourly.temperature_2m?.[idx] === 'number') temps.push(hourly.temperature_2m[idx]);
+        if (typeof hourly.wind_speed_10m?.[idx] === 'number') winds.push(hourly.wind_speed_10m[idx]);
+        if (typeof hourly.pressure_msl?.[idx] === 'number') pressures.push(hourly.pressure_msl[idx]);
+      });
+      if (!temps.length) return null;
+      const avg = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+      return {
+        temp: Number(avg(temps).toFixed(1)),
+        wind: Math.round(avg(winds.length ? winds : [12])),
+        druck: Math.round(avg(pressures.length ? pressures : [1015]))
+      };
+    }
+
+    function berechneTagesverlauf(spotId, forecastData) {
+      const hourly = forecastData?.hourly || null;
+      const items = TAGESZEITEN.map(slot => {
+        const w = aggHourly(hourly, slot) || slot.fallback;
+        const base = scoreFuerSpot(spotId, w.temp, w.wind);
+        const score = Math.max(0, Math.min(10, Number((base + slot.bonus).toFixed(1))));
+        return { ...slot, ...w, score };
+      });
+      let bestIdx = 0;
+      items.forEach((it, i) => { if (it.score > items[bestIdx].score) bestIdx = i; });
+      return items.map((it, i) => ({ ...it, isBest: i === bestIdx }));
+    }
+
+    async function holeWetter(lat, lon) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 4500);
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,pressure_msl,wind_speed_10m&hourly=temperature_2m,pressure_msl,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,precipitation_sum&forecast_days=6&timezone=auto`, { signal: ctrl.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.json();
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    async function aktualisiereAlles() {
+      const statusEl = document.getElementById('status');
+      statusEl.textContent = 'Wetterstatus & Pegel: wird geladen…';
+      await ladePegel();
+      let dFluss = null, dSee = null, errTxt = '';
+      try { dFluss = await holeWetter(KOORD.beginn[0], KOORD.beginn[1]); } catch (e) { errTxt = 'Richtwerte'; }
+      try { dSee = await holeWetter(KOORD.kiesteich[0], KOORD.kiesteich[1]); } catch (e) { errTxt = errTxt || 'Richtwerte'; }
+      zeichne(dFluss, dSee, errTxt);
+      const zeit = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      statusEl.innerHTML = errTxt ? `Wetterstatus: <span class="mittel">${errTxt}</span> · ${zeit}` : `Wetterstatus: <span class="aktiv">Live</span> · ${zeit}`;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderSchonzeiten();
+      updatePegelBanner();
+      const nowD = new Date();
+      const mdD = (nowD.getMonth() + 1) * 100 + nowD.getDate();
+      const regBadge = document.getElementById('regel-status-heute');
+      if (regBadge) {
+        const kunstAktiv = mdD >= 201 && mdD <= 430;
+        regBadge.innerHTML = kunstAktiv
+          ? '<span class="mittel">§ 12 aktiv: Kunstköder max. 6 cm</span>'
+          : '<span class="aktiv">§ 12 (6-cm-Limit) heute inaktiv</span> · Gewässerordnung Bezirk 8 Weser';
+      }
+      zeichne(null, null, '');
+      renderSvgFallback(kartenModus, 'Karte wird geladen…');
+      initKarte();
+      aktualisiereAlles();
+
+      document.getElementById('btn-wetter').addEventListener('click', aktualisiereAlles);
+      document.getElementById('btn-karte').addEventListener('click', () => {
+        leafletMap = null;
+        initKarte();
+      });
+      document.getElementById('m-hyb').addEventListener('click', () => setModus('hybrid'));
+      document.getElementById('m-map').addEventListener('click', () => setModus('map'));
+      document.getElementById('m-sat').addEventListener('click', () => setModus('sat'));
+
+      const modal = document.getElementById('spot-modal');
+      const closeModal = () => modal.classList.remove('open');
+      document.getElementById('modal-close').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+      document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-spot-id]');
+        if (!trigger) return;
+        const spotId = trigger.getAttribute('data-spot-id');
+        openSpotModal(spotId);
+      });
+    });
+
+    function openSpotModal(spotId) {
+      const spot = SPOTS.find(s => s.id === spotId);
+      if (!spot) return;
+      const srcData = spot.typ === 'see' ? LETZTES_WETTER.see : LETZTES_WETTER.fluss;
+      const slots = berechneTagesverlauf(spot.id, srcData);
+      const bestSlot = slots.find(s => s.isBest) || slots[0];
+      const vEst = geschaetzteStroemung();
+      const cur = srcData?.current || null;
+      const temp = cur ? cur.temperature_2m : 3;
+      const k = koeder(spot, temp, vEst);
+
+      document.getElementById('modal-title').textContent = `${spot.name} – Tageszeiten-Verlauf`;
+      document.getElementById('modal-subtitle').textContent = `${spot.info} · Beste Zeit: ${bestSlot.label} (${bestSlot.span}, ${bestSlot.score}/10)`;
+
+      const cardsHtml = slots.map(s => {
+        const c = s.score >= 7 ? '#4ade80' : s.score >= 4.5 ? '#fbbf24' : '#60a5fa';
+        return `
+          <div class="tages-slot ${s.isBest ? 'best' : ''}">
+            <div class="top"><span class="name">${s.label}</span>${s.isBest ? '<span class="tag">Top</span>' : ''}</div>
+            <div class="score" style="color:${c}">${s.score}/10</div>
+            <div class="bar"><i style="width:${s.score * 10}%;background:${c};"></i></div>
+            <div class="w">${s.span}<br>${s.temp} °C · ${s.druck} hPa · Wind ${s.wind} km/h</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('modal-body').innerHTML = `
+        <div class="tages-grid">${cardsHtml}</div>
+        <hr>
+        <div class="gruppe">
+          <h3>Kurz-Tipp für ${spot.name}</h3>
+          <p><strong>Raubfisch:</strong> ${formatKoeder(k.raub, bestSlot.score)} (${k.raubFuehrung})</p>
+          <p><strong>Friedfisch:</strong> ${formatKoeder(k.fried, bestSlot.score)} (${k.friedFuehrung})</p>
+          <p><strong>Salmoniden &amp; Forellen:</strong> ${formatKoeder(k.salm, bestSlot.score)} (${k.salmFuehrung})</p>
+        </div>
+        <div class="recht"><strong>Schonzeiten &amp; Regeln:</strong> ${RECHT_HINWEIS[spot.id]}</div>
+      `;
+      document.getElementById('spot-modal').classList.add('open');
+    }
+  </script>
+</body>
+</html>
